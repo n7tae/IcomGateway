@@ -1417,7 +1417,7 @@ void CQnetGateway::ProcessIcom(const ssize_t recvlen, SDSVT &dsvt)
 
 									user.assign((char *)dsvt.hdr.urcall, 1, 6);
 									user.append(" ");
-									user.append(dsvt.hdr.urcall[7], 1);
+									user.append(1, dsvt.hdr.urcall[7]);
 									if (isspace(user.at(7)))
 										user[7] = 'A';
 
