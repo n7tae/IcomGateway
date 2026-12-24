@@ -303,6 +303,6 @@ void CIRCDDB::sendPing(const std::string &to, const std::string &from)
 
 void CIRCDDB::close()		// Implictely kills any threads in the IRC code
 {
+	app->stopWork();		// first, so nothing is using the message queues when the client deletes them
 	client->stopWork();
-	app->stopWork();
 }
