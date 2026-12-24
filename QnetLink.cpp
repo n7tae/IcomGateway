@@ -3506,6 +3506,9 @@ void CQnetLink::AudioNotifyThread(SECHO &edata)
 
 	edata.header.config = 0x20U;
 
+	// Send each frame at its own time. Sleeping between frames is never exact, and the error adds up
+	// until the repeater's buffer overflows, or runs dry.
+	auto next_frame = std::chrono::steady_clock::now();
 	int count;
 	const unsigned char sdsync[3] = { 0x55U, 0x2DU, 0x16U };
 	const unsigned char sdsilence[3] = { 0x16U, 0x29U, 0xF5U };
@@ -3571,7 +3574,8 @@ void CQnetLink::AudioNotifyThread(SECHO &edata)
 			if (count+1 == ambeblocks && ! edata.is_linked)
 				edata.header.ctrl |= 0x40U;
 			Link2Gate.Write(edata.header.title, 27);
-			std::this_thread::sleep_for(std::chrono::milliseconds(delay_between));
+			next_frame += std::chrono::milliseconds(delay_between);
+			std::this_thread::sleep_until(next_frame);
 		}
 	}
 	fclose(fp);
@@ -3630,7 +3634,8 @@ void CQnetLink::AudioNotifyThread(SECHO &edata)
 				if (i+1==size && lastch)
 					edata.header.ctrl |= 0x40U;	// signal the last voiceframe (of the last character)
 				Link2Gate.Write(edata.header.title, 27);
-				std::this_thread::sleep_for(std::chrono::milliseconds(delay_between));
+				next_frame += std::chrono::milliseconds(delay_between);
+				std::this_thread::sleep_until(next_frame);
 			}
 		}
 	}
