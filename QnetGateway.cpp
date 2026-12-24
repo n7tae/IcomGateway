@@ -2299,6 +2299,7 @@ void CQnetGateway::PlayFileThread(SECHO &edata)
 
 	dsvt.config = 0x20U;
 
+	auto next_frame = std::chrono::steady_clock::now();	// sleeping between frames isn't exact and the error adds up
 	for (int i=0; i<ambeblocks; i++)
 	{
 
@@ -2364,7 +2365,8 @@ void CQnetGateway::PlayFileThread(SECHO &edata)
 
 			Gate2Icom.Write(dsvt.title, 27);
 
-			std::this_thread::sleep_for(std::chrono::milliseconds(TIMING_PLAY_DELAY));
+			next_frame += std::chrono::milliseconds(TIMING_PLAY_DELAY);
+			std::this_thread::sleep_until(next_frame);
 		}
 	}
 	fclose(fp);
