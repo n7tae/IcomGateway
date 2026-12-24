@@ -2244,7 +2244,7 @@ void CQnetGateway::APRSBeaconThread()
 						sprintf(lon_s, "0000%.2f", lon);
 
 					/* send to aprs */
-					sprintf(snd_buf, "%s>APJI23,TCPIP*,qAC,%sS:!%s%cD%s%c&RNG%04u %s %s",
+					sprintf(snd_buf, "%s>APRS,TCPIP*,qAC,%sS:!%s%cD%s%c&RNG%04u %s %s",
 							Rptr.mod[i].call.c_str(),  Rptr.mod[i].call.c_str(),
 							lat_s,  (Rptr.mod[i].latitude < 0.0)  ? 'S' : 'N',
 							lon_s,  (Rptr.mod[i].longitude < 0.0) ? 'W' : 'E',
