@@ -46,6 +46,7 @@ private:
 	int OpenSocket(const CSockAddress &sock);
 	void SendToIcom(const unsigned char *buf, const int size) const;
 	void IcomInit();
+	void LearnFlagb(const SDSTR &dstr);
 	char FindModule(const SDSVT &dsvt, bool is_header);
 
 	// CRC

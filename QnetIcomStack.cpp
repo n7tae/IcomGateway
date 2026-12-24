@@ -223,15 +223,7 @@ void CQnetIcomStack::Run()
 					dsvt.ctrl = dstr.vpkt.ctrl;
 					if (58 == len)
 					{
-						char m = dstr.vpkt.hdr.r2[7];
-						if (not TyMaMo.IsEqual(m, dstr.vpkt.flagb))
-						{
-							uint8_t tmm[3];
-							if (TyMaMo.SetFlagb(m, tmm))
-								fprintf(stderr, "Can't retrieve type/mark/module values for module '%c'!\n", m);
-							else
-								fprintf(stderr, "Incoming type/mark/module on Module %c, %u/%u/%u, doesn't match configured values, %u/%u/%u!\n", m, dstr.vpkt.flagb[0], dstr.vpkt.flagb[1], dstr.vpkt.flagb[2], tmm[0], tmm[1], tmm[2]);
-						}
+						LearnFlagb(dstr);
 						if (LOG_QSO)
 						{
 							printf("id=%04x from RPTR count=%u f=%02x%02x%02x icmid=%02x%02x%02x%02x flag=%02x%02x%02x ur=%.8s r1=%.8s r2=%.8s my=%.8s/%.4s\n", ntohs(dstr.vpkt.streamid), ntohs(dstr.counter), dstr.flag[0], dstr.flag[1], dstr.flag[2], dstr.vpkt.icm_id, dstr.vpkt.flagb[0], dstr.vpkt.flagb[1], dstr.vpkt.flagb[2], dstr.vpkt.hdr.flag[0], dstr.vpkt.hdr.flag[1], dstr.vpkt.hdr.flag[2], dstr.vpkt.hdr.ur, dstr.vpkt.hdr.r1, dstr.vpkt.hdr.r2, dstr.vpkt.hdr.my, dstr.vpkt.hdr.nm);
@@ -346,6 +338,24 @@ void CQnetIcomStack::Run()
 
 	close(icom_fd);
 	Gate2Icom.Close();
+}
+
+// A header from RF shows the type/mark/module that the controller really uses for a module.
+// If it isn't what was configured, use what the controller uses and tell the owner.
+void CQnetIcomStack::LearnFlagb(const SDSTR &dstr)
+{
+	const char m = dstr.vpkt.hdr.r2[7];
+	const uint8_t *in = dstr.vpkt.flagb;
+	// replies made by the controller itself don't have a module, or have a module value of 0xff
+	if (m < 'A' || m > 'C' || in[2] > 3U)
+		return;
+	if (TyMaMo.IsEqual(m, in))
+		return;
+	uint8_t tmm[3];
+	TyMaMo.SetFlagb(m, tmm);
+	const char lc = m - 'A' + 'a';
+	printf("Module %c: type/mark/module was %u/%u/%u, but the controller uses %u/%u/%u, so using that. Please set module_%c_type=%u, module_%c_mark=%u and module_%c_module=%u in qn.cfg\n", m, tmm[0], tmm[1], tmm[2], in[0], in[1], in[2], lc, in[0], lc, in[1], lc, in[2]);
+	TyMaMo.LoadFlagb(m, in);
 }
 
 // Which module is this packet from the gateway for? Only the header has callsigns,
