@@ -2726,6 +2726,8 @@ void CQnetLink::Process()
 		auto sval = select(max_nfds + 1, &fdset, 0, 0, &tv);
 		if (0 > sval)
 		{
+			if (EINTR == errno)
+				continue;	// a signal, probably to shut down, isn't an error
 			fprintf(stderr, "select error: %s\n", strerror(errno));
 			keep_running = false;
 		}

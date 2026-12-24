@@ -177,10 +177,15 @@ void CQnetIcomStack::Run()
 		int maxfs = (icom_fd > gateway_fd) ? icom_fd : gateway_fd;
 
 		// don't care about writefds and exceptfds:
-		// and we'll wait as long as needed
-		int ret = ::select(maxfs+1, &readfds, NULL, NULL, NULL);
+		// don't wait forever, or we might miss that it's time to quit
+		struct timeval tv;
+		tv.tv_sec = 0;
+		tv.tv_usec = 500000;
+		int ret = ::select(maxfs+1, &readfds, NULL, NULL, &tv);
 		if (ret < 0)
 		{
+			if (EINTR == errno)
+				continue;	// a signal, probably to shut down, isn't an error
 			printf("ERROR: Run: select returned err=%d, %s\n", errno, strerror(errno));
 			break;
 		}
