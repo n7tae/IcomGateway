@@ -76,27 +76,64 @@ bool CQnetIcomStack::Initialize(const char *cfgfile)
 
 void CQnetIcomStack::IcomInit()
 {
-	// send INIT to Icom Stack
-	unsigned char buf[500];
-	memset(buf, 0, 10);
-	memcpy(buf, "INIT", 4);
-	buf[6] = 0x73u;
-	SendToIcom(buf, 10);
+	const auto retry = std::chrono::seconds(5);	// how long to wait for a reply before sending INIT again
+	auto next_init = std::chrono::steady_clock::now();
+	unsigned count = 0;
+
 	printf("Initializing the Icom controller...\n");
 
-	// get the acknowledgement from the ICOM Stack
-	while (IsRunning()) {
-		CSockAddress addr(AF_INET);
-		socklen_t addrlen = addr.GetSize();
-		int recvlen = recvfrom(icom_fd, buf, 500, 0, addr.GetPointer(), &addrlen);
-		if (10==recvlen && 0==memcmp(buf, "INIT", 4) && 0x72U==buf[6] && 0x0U==buf[7]) {
-			OLD_REPLY_SEQ = 256u * buf[4] + buf[5];
-			NEW_REPLY_SEQ = OLD_REPLY_SEQ + 1;
-			G2_COUNTER_OUT = NEW_REPLY_SEQ;
-			printf("Detected the Icom controller! Counter=%u\n", G2_COUNTER_OUT);
-			break;
+	while (IsRunning())
+	{
+		auto now = std::chrono::steady_clock::now();
+		if (now >= next_init)
+		{
+			// send INIT to Icom Stack
+			unsigned char init[10];
+			memset(init, 0, 10);
+			memcpy(init, "INIT", 4);
+			init[6] = 0x73u;
+			SendToIcom(init, 10);
+			// complain after the first retry, and then about once a minute
+			if (1 == count % 12)
+				printf("No reply from the Icom controller at %s, still trying...\n", REPEATER_IP.c_str());
+			count++;
+			next_init = now + retry;
 		}
-		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+		fd_set readfds;
+		FD_ZERO(&readfds);
+		FD_SET(icom_fd, &readfds);
+		FD_SET(gateway_fd, &readfds);
+		int maxfs = (icom_fd > gateway_fd) ? icom_fd : gateway_fd;
+		struct timeval tv;
+		tv.tv_sec = 0;
+		tv.tv_usec = 500000;
+		if (select(maxfs+1, &readfds, NULL, NULL, &tv) <= 0)
+			continue;	// a timeout, or interrupted by a signal
+
+		// nothing can be sent to the controller yet, so don't let old packets pile up
+		if (FD_ISSET(gateway_fd, &readfds))
+		{
+			SDSVT dsvt;
+			Gate2Icom.Read(dsvt.title, sizeof(SDSVT));
+		}
+
+		// get the acknowledgement from the ICOM Stack
+		if (FD_ISSET(icom_fd, &readfds))
+		{
+			unsigned char buf[500];
+			CSockAddress addr(AF_INET);
+			socklen_t addrlen = addr.GetSize();
+			int recvlen = recvfrom(icom_fd, buf, 500, 0, addr.GetPointer(), &addrlen);
+			if (10==recvlen && 0==memcmp(buf, "INIT", 4) && 0x72U==buf[6] && 0x0U==buf[7])
+			{
+				OLD_REPLY_SEQ = 256u * buf[4] + buf[5];
+				NEW_REPLY_SEQ = OLD_REPLY_SEQ + 1;
+				G2_COUNTER_OUT = NEW_REPLY_SEQ;
+				printf("Detected the Icom controller! Counter=%u\n", G2_COUNTER_OUT);
+				break;
+			}
+		}
 	}
 }
 
