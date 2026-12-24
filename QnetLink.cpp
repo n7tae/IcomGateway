@@ -1320,7 +1320,7 @@ void CQnetLink::ProcessXRF(unsigned char *buf, const int length)
 					// add user
 					time(&tnow);
 					char tmp2[36];
-					sprintf(tmp2, "%ld=r%.6s%c%c", tnow, source_stn, source_stn[7], dsvt.hdr.rpt1[7]);
+					sprintf(tmp2, "%lld=r%.6s%c%c", (long long)tnow, source_stn, source_stn[7], dsvt.hdr.rpt1[7]);
 					dt_lh_list[tmp2] = tmp1;
 
 					old_sid[i].sid = dsvt.streamid;
@@ -1663,7 +1663,7 @@ void CQnetLink::ProcessDCS(unsigned char *dcs_buf, const int length)
 					// add user
 					time(&tnow);
 					char tmp2[36];
-					sprintf(tmp2, "%ld=r%.6s%c%c", tnow, source_stn, source_stn[7], to_remote_g2[i].from_mod);
+					sprintf(tmp2, "%lld=r%.6s%c%c", (long long)tnow, source_stn, source_stn[7], to_remote_g2[i].from_mod);
 					dt_lh_list[tmp2] = tmp1;
 
 					memcpy(&old_sid[i].sid, dcs_buf + 43, 2);
@@ -2564,7 +2564,7 @@ void CQnetLink::ProcessREF(unsigned char *buf, const int length)
 					// add user
 					time(&tnow);
 					char tmp2[36];
-					sprintf(tmp2, "%ld=r%.6s%c%c", tnow, source_stn, source_stn[7], rdsvt.dsvt.hdr.rpt1[7]);
+					sprintf(tmp2, "%lld=r%.6s%c%c", (long long)tnow, source_stn, source_stn[7], rdsvt.dsvt.hdr.rpt1[7]);
 					dt_lh_list[tmp2] = tmp1;
 
 					old_sid[i].sid = rdsvt.dsvt.streamid;
@@ -2905,7 +2905,7 @@ void CQnetLink::Process()
 						/* add user */
 						time(&tnow);
 						char tmp2[36];
-						sprintf(tmp2, "%ld=l%.8s", tnow, dsvt.hdr.rpt1);
+						sprintf(tmp2, "%lld=l%.8s", (long long)tnow, dsvt.hdr.rpt1);
 						dt_lh_list[tmp2] = tmp1;
 
 						tracing[i].streamid = dsvt.streamid;
@@ -3491,7 +3491,7 @@ void CQnetLink::AudioNotifyThread(SECHO &edata)
 	}
 
 	if (sbuf.st_size % 9)
-		printf("Warning %s file size is %ld (not a multiple of 9)!\n", edata.file, sbuf.st_size);
+		printf("Warning %s file size is %lld (not a multiple of 9)!\n", edata.file, (long long)sbuf.st_size);
 	int ambeblocks = (int)sbuf.st_size / 9;
 
 
