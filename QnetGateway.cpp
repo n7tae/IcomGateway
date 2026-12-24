@@ -2313,7 +2313,7 @@ void CQnetGateway::PlayFileThread(SECHO &edata)
 	}
 
 	if ((sbuf.st_size - 56) % 9)
-		printf("Warning %s file size of %ld is unexpected!\n", edata.file, sbuf.st_size);
+		printf("Warning %s file size of %lld is unexpected!\n", edata.file, (long long)sbuf.st_size);
 	int ambeblocks = ((int)sbuf.st_size - 56) / 9;
 
 	FILE *fp = fopen(edata.file, "rb");
