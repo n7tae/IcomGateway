@@ -25,6 +25,7 @@
 #include "SockAddress.h"
 #include "Base.h"
 #include "UnixDgramSocket.h"
+#include "QnetTypeDefs.h"
 #include "TypeMarkModule.h"
 #include "CRC.h"
 
@@ -45,6 +46,7 @@ private:
 	int OpenSocket(const CSockAddress &sock);
 	void SendToIcom(const unsigned char *buf, const int size) const;
 	void IcomInit();
+	char FindModule(const SDSVT &dsvt, bool is_header);
 
 	// CRC
 	CCRC crc;
@@ -58,6 +60,8 @@ private:
 
 	// Ty Ma Mo
 	CTypeMarkModule TyMaMo;
+	char first_module;
+	unsigned short stream_id[3];
 
 	// config data
 	std::string LOCAL_IP, REPEATER_IP;

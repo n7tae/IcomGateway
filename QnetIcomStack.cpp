@@ -39,7 +39,7 @@
 
 #define RELAY_VERSION "60707"
 
-CQnetIcomStack::CQnetIcomStack() : G2_COUNTER_OUT(0)
+CQnetIcomStack::CQnetIcomStack() : first_module('?'), stream_id{0U, 0U, 0U}, G2_COUNTER_OUT(0)
 {
 }
 
@@ -306,9 +306,7 @@ void CQnetIcomStack::Run()
 				dstr.flag[2] = 0x00u;
 				dstr.remaining = (56 == len) ? 48 : 19;
 				dstr.vpkt.icm_id = 0x20u;
-				char module = 'A' + dstr.vpkt.flagb[2];
-				if ('C' < module)
-					module = 'A';
+				const char module = FindModule(dsvt, 56 == len);
 				TyMaMo.SetFlagb(module, dstr.vpkt.flagb);
 				if (56 == len)
 				{
@@ -350,6 +348,28 @@ void CQnetIcomStack::Run()
 	Gate2Icom.Close();
 }
 
+// Which module is this packet from the gateway for? Only the header has callsigns,
+// so remember the stream id of each module for the voice packets that follow it.
+char CQnetIcomStack::FindModule(const SDSVT &dsvt, bool is_header)
+{
+	if (is_header)
+	{
+		char m = dsvt.hdr.rpt1[7];
+		if (m < 'A' || m > 'C')
+			m = dsvt.hdr.rpt2[7];	// cross-banding puts the G in rpt1
+		if (m < 'A' || m > 'C')
+			m = first_module;
+		stream_id[m - 'A'] = dsvt.streamid;
+		return m;
+	}
+	for (int i=0; i<3; i++)
+	{
+		if (stream_id[i] == dsvt.streamid)
+			return 'A' + i;
+	}
+	return first_module;
+}
+
 void CQnetIcomStack::SendToIcom(const unsigned char *buf, const int size) const
 {
 	int len = sendto(icom_fd, buf, size, 0, icom_stack.GetCPointer(), icom_stack.GetSize());
@@ -387,6 +407,8 @@ bool CQnetIcomStack::ReadConfig(const char *cfgFile)
 				fprintf(stderr, "Found an incompatible module, '%s', aborting!\n", type.c_str());
 				return true;
 			}
+			if ('?' == first_module)
+				first_module = Mod;
 			int val;
 			if(cfg.GetValue(test+"_type",test, val, 0, 1))
 				return true;
@@ -398,6 +420,12 @@ bool CQnetIcomStack::ReadConfig(const char *cfgFile)
 				return true;
 			TyMaMo.SetModule(Mod, uint8_t(val));
 		}
+	}
+
+	if ('?' == first_module)
+	{
+		fprintf(stderr, "No module is configured, aborting!\n");
+		return true;
 	}
 
 	cfg.GetValue("log_qso", estr, LOG_QSO);
