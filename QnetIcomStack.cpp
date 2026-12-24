@@ -401,6 +401,10 @@ bool CQnetIcomStack::ReadConfig(const char *cfgFile)
 
 	const std::string estr;	// an empty GetDefaultString
 
+	bool use_rp2c = true;
+	if (cfg.KeyExists("icom_use_rp2c") && cfg.GetValue("icom_use_rp2c", estr, use_rp2c))
+		return true;
+
 	std::string icom_path("module_");
 	std::string type;
 	// we need to find an Icom module
@@ -419,16 +423,18 @@ bool CQnetIcomStack::ReadConfig(const char *cfgFile)
 			}
 			if ('?' == first_module)
 				first_module = Mod;
-			int val;
-			if(cfg.GetValue(test+"_type",test, val, 0, 1))
+			// these are optional, the controller shows us the real values when someone transmits
+			int type_val = use_rp2c ? 0 : 1, mark_val = 1, module_val = (0 == i) ? 3 : i;
+			if (cfg.KeyExists(test+"_type") && cfg.GetValue(test+"_type", test, type_val, 0, 1))
 				return true;
-			TyMaMo.SetType(Mod, uint8_t(val));
-			if(cfg.GetValue(test+"_mark",test, val, 1, 1))
+			if (cfg.KeyExists(test+"_mark") && cfg.GetValue(test+"_mark", test, mark_val, 0, 3))
 				return true;
-			TyMaMo.SetMark(Mod, uint8_t(val));
-			if(cfg.GetValue(test+"_module",test, val, 1, 3))
+			if (cfg.KeyExists(test+"_module") && cfg.GetValue(test+"_module", test, module_val, 0, 3))
 				return true;
-			TyMaMo.SetModule(Mod, uint8_t(val));
+			TyMaMo.SetType(Mod, uint8_t(type_val));
+			TyMaMo.SetMark(Mod, uint8_t(mark_val));
+			TyMaMo.SetModule(Mod, uint8_t(module_val));
+			printf("Module %c starts with type/mark/module %d/%d/%d\n", Mod, type_val, mark_val, module_val);
 		}
 	}
 
