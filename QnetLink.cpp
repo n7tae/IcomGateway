@@ -3403,7 +3403,7 @@ void CQnetLink::PlayAudioNotifyThread(char *msg)
 	memcpy(edata.header.hdr.sfx, "RPTR", 4);
 	crc.calc(edata.header.title, 56);
 
-	std::thread t([this, &edata] { this->AudioNotifyThread(edata); });
+	std::thread t([this, edata]() mutable { this->AudioNotifyThread(edata); });
 	t.detach();
 }
 
