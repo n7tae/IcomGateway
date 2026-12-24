@@ -251,54 +251,27 @@ unsigned int CAPRS::GetData(short int rptr_idx, unsigned char *data, unsigned in
 	return l;
 }
 
-void CAPRS::Open(const std::string OWNER)
+// try once to connect and login, the caller decides when to try again
+bool CAPRS::Open(const std::string OWNER)
 {
-	char snd_buf[512];
-	char rcv_buf[512];
-	while (aprs_sock.Open(m_rptr->aprs.ip, AF_UNSPEC, std::to_string(m_rptr->aprs.port)))
-	{
-		fprintf(stderr, "Failed to open %s, retry in 10 seconds...\n", m_rptr->aprs.ip.c_str());
-		std::this_thread::sleep_for(std::chrono::seconds(10));
-	}
+	if (aprs_sock.Open(m_rptr->aprs.ip, AF_UNSPEC, std::to_string(m_rptr->aprs.port)))
+		return true;
 
 	/* login to aprs */
-	//sprintf(snd_buf, "user %s pass %d vers QnetGateway 9 UDP 5 ", OWNER.c_str(), m_rptr->aprs_hash);
-	sprintf(snd_buf, "user %s pass %d vers QnetGateway 9 ", OWNER.c_str(), m_rptr->aprs_hash);
+	std::string login("user " + OWNER + " pass " + std::to_string(m_rptr->aprs_hash) + " vers QnetGateway 9 ");
 
 	/* add the user's filter */
 	if (m_rptr->aprs_filter.length())
-	{
-		strcat(snd_buf, "filter ");
-		strcat(snd_buf, m_rptr->aprs_filter.c_str());
-	}
-	//printf("APRS Login command:[%s]\n", snd_buf);
-	strcat(snd_buf, "\r\n");
+		login.append("filter " + m_rptr->aprs_filter);
+	login.append("\r\n");
 
-	while (true)
+	if (aprs_sock.Write((const unsigned char *)login.c_str(), login.size()))
 	{
-		int rc = aprs_sock.Write((unsigned char *)snd_buf, strlen(snd_buf));
-		if (rc < 0)
-		{
-			if (errno == EWOULDBLOCK)
-			{
-				aprs_sock.Read((unsigned char *)rcv_buf, sizeof(rcv_buf));
-				std::this_thread::sleep_for(std::chrono::milliseconds(100));
-			}
-			else
-			{
-				printf("APRS Login command failed, error=%d\n", errno);
-				break;
-			}
-		}
-		else
-		{
-			// printf("APRS Login command sent\n");
-			break;
-		}
+		printf("APRS Login command failed\n");
+		aprs_sock.Close();
+		return true;
 	}
-	aprs_sock.Read((unsigned char *)rcv_buf, sizeof(rcv_buf));
-	//printf("APRS Login returned: %s", rcv_buf);
-	return;
+	return false;
 }
 
 bool CAPRS::AddData(short int rptr_idx, unsigned char *data)

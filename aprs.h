@@ -65,7 +65,7 @@ public:
 	SRPTR *m_rptr;
 	void SelectBand(short int rptr_idx, unsigned short streamID);
 	void ProcessText(unsigned short streamID, unsigned char seq, unsigned char *buf);
-	void Open(const std::string OWNER);
+	bool Open(const std::string OWNER);
 	void Init();
 	void CloseSock();
 	CTCPReaderWriterClient aprs_sock;

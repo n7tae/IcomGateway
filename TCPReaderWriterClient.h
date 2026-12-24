@@ -32,6 +32,7 @@
 #include <string>
 #include <thread>
 #include <chrono>
+#include <functional>
 
 class CTCPReaderWriterClient
 {
@@ -46,9 +47,11 @@ public:
 	int ReadExact(unsigned char *buffer, const unsigned int length);
 	int Read(unsigned char *buffer, const unsigned int length);
 	int ReadLine(std::string &line);
+	int ReadNoWait(unsigned char *buffer, const unsigned int length);	// returns 0 if there is nothing to read, -1 if the connection is gone
 	bool Write(const unsigned char* buffer, const unsigned int length);
 	bool WriteLine(const std::string &line);
 	int GetFD() { return m_fd; }
+	void SetKeepGoing(std::function<bool()> func) { m_keep_going = func; }	// Open() gives up when this returns false
 
 	void Close();
 
@@ -57,4 +60,5 @@ private:
 	int m_family;
 	std::string m_port;
 	int m_fd;
+	std::function<bool()> m_keep_going;
 };
