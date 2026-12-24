@@ -163,7 +163,8 @@ void IRCClient::Entry()
 			proto.setNetworkReady(false);
 			receiver.stopWork();
 
-			sleep(2);
+			if (! terminateThread)
+				sleep(2);
 
 			delete recvQ;
 			delete sendQ;
