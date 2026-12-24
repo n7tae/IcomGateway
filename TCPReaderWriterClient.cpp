@@ -89,6 +89,8 @@ bool CTCPReaderWriterClient::Open()
 			return true;
 		}
 		std::this_thread::sleep_for(std::chrono::seconds(3));
+		if (s && m_keep_going && ! m_keep_going())
+			return true;
 	}
 
 	if (EAI_AGAIN == s)
@@ -100,9 +102,22 @@ bool CTCPReaderWriterClient::Open()
 	struct addrinfo *rp;
 	for (rp = res; rp != NULL; rp = rp->ai_next)
 	{
+		if (m_keep_going && ! m_keep_going())
+		{
+			freeaddrinfo(res);
+			return true;
+		}
+
 		m_fd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
 		if (m_fd == -1)
 			continue;
+
+		if (m_keep_going)
+		{
+			// don't let a dead server hold us for minutes
+			struct timeval tv = { 10, 0 };
+			setsockopt(m_fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+		}
 
 		if (connect(m_fd, rp->ai_addr, rp->ai_addrlen))
 		{
@@ -174,6 +189,24 @@ int CTCPReaderWriterClient::Read(unsigned char* buffer, const unsigned int lengt
 	return len;
 }
 
+int CTCPReaderWriterClient::ReadNoWait(unsigned char *buffer, const unsigned int length)
+{
+	assert(buffer != NULL);
+	assert(length > 0U);
+
+	if (m_fd == -1)
+		return -1;
+
+	ssize_t len = recv(m_fd, buffer, length, MSG_DONTWAIT);
+	if (len > 0)
+		return len;
+
+	if (len < 0 && (EAGAIN == errno || EWOULDBLOCK == errno || EINTR == errno))
+		return 0;
+
+	return -1;
+}
+
 int CTCPReaderWriterClient::ReadLine(std::string& line)
 {
 	unsigned char c;
@@ -199,9 +232,11 @@ bool CTCPReaderWriterClient::Write(const unsigned char *buffer, const unsigned i
 {
 	assert(buffer != NULL);
 	assert(length > 0U);
-	assert(m_fd != -1);
 
-	ssize_t ret = send(m_fd, (char *)buffer, length, 0);
+	if (m_fd == -1)
+		return true;
+
+	ssize_t ret = send(m_fd, (char *)buffer, length, MSG_NOSIGNAL);
 	if (ret != ssize_t(length))
 	{
 		if (ret < 0)

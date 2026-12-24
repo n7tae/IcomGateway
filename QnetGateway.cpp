@@ -2120,21 +2120,34 @@ void CQnetGateway::APRSBeaconThread()
 	time(&last_keepalive_time);
 
 	time_t last_beacon_time = 0;
+	time_t next_open_time = 0;
+	aprs->aprs_sock.SetKeepGoing([this]() { return IsRunning(); });
+
+	// Nothing in this loop may wait for the APRS host, or we can't shut down
 	/* This thread is also saying to the APRS_HOST that we are ALIVE */
 	while (IsRunning())
 	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		time(&tnow);
+
 		if (aprs->aprs_sock.GetFD() == -1)
 		{
-			aprs->Open(OWNER);
-			if (aprs->aprs_sock.GetFD() == -1)
-				sleep(1);
-			else
-				THRESHOLD_COUNTDOWN = 15;
+			if (tnow < next_open_time)
+				continue;
+			if (aprs->Open(OWNER))
+			{
+				if (IsRunning())
+					fprintf(stderr, "Failed to open %s, retry in 10 seconds...\n", Rptr.aprs.ip.c_str());
+				next_open_time = time(NULL) + 10;
+				continue;
+			}
+			THRESHOLD_COUNTDOWN = 15;
+			time(&last_keepalive_time);
 		}
 
-		time(&tnow);
 		if ((tnow - last_beacon_time) > (Rptr.aprs_interval * 60))
 		{
+			bool sent = true;
 			for (short int i=0; i<3; i++)
 			{
 				if (Rptr.mod[i].defined)
@@ -2177,114 +2190,45 @@ void CQnetGateway::APRSBeaconThread()
 						printf("APRS Beacon =[%s]\n", snd_buf);
 					strcat(snd_buf, "\r\n");
 
-					while (IsRunning())
+					if (aprs->aprs_sock.Write((unsigned char *)snd_buf, strlen(snd_buf)))
 					{
-						if (aprs->aprs_sock.GetFD() == -1)
-						{
-							aprs->Open(OWNER);
-							if (aprs->aprs_sock.GetFD() == -1)
-								sleep(1);
-							else
-								THRESHOLD_COUNTDOWN = 15;
-						}
-						else
-						{
-							int rc = aprs->aprs_sock.Write((unsigned char *)snd_buf, strlen(snd_buf));
-							if (rc < 0)
-							{
-								if ((errno == EPIPE) ||
-										(errno == ECONNRESET) ||
-										(errno == ETIMEDOUT) ||
-										(errno == ECONNABORTED) ||
-										(errno == ESHUTDOWN) ||
-										(errno == EHOSTUNREACH) ||
-										(errno == ENETRESET) ||
-										(errno == ENETDOWN) ||
-										(errno == ENETUNREACH) ||
-										(errno == EHOSTDOWN) ||
-										(errno == ENOTCONN))
-								{
-									printf("send_aprs_beacon: APRS_HOST closed connection,error=%d\n",errno);
-									aprs->aprs_sock.Close();
-								}
-								else if (errno == EWOULDBLOCK)
-								{
-									std::this_thread::sleep_for(std::chrono::milliseconds(100));
-								}
-								else
-								{
-									/* Cant do nothing about it */
-									printf("send_aprs_beacon failed, error=%d\n", errno);
-									break;
-								}
-							}
-							else
-							{
-								// printf("APRS beacon sent\n");
-								break;
-							}
-						}
-						int rc = aprs->aprs_sock.Read((unsigned char *)rcv_buf, sizeof(rcv_buf));
-						if (rc > 0)
-							THRESHOLD_COUNTDOWN = 15;
+						sent = false;	// try again after we reconnect
+						break;
 					}
 				}
-				int rc = aprs->aprs_sock.Read((unsigned char *)rcv_buf, sizeof(rcv_buf));
-				if (rc > 0)
-					THRESHOLD_COUNTDOWN = 15;
 			}
-			time(&last_beacon_time);
+			if (sent)
+				last_beacon_time = tnow;
 		}
+
 		/*
 		   Are we still receiving from APRS host ?
 		*/
-		int rc = aprs->aprs_sock.Read((unsigned char *)rcv_buf, sizeof(rcv_buf));
-		if (rc < 0)
-		{
-			if ((errno == EPIPE) ||
-					(errno == ECONNRESET) ||
-					(errno == ETIMEDOUT) ||
-					(errno == ECONNABORTED) ||
-					(errno == ESHUTDOWN) ||
-					(errno == EHOSTUNREACH) ||
-					(errno == ENETRESET) ||
-					(errno == ENETDOWN) ||
-					(errno == ENETUNREACH) ||
-					(errno == EHOSTDOWN) ||
-					(errno == ENOTCONN))
-			{
-				printf("send_aprs_beacon: recv error: APRS_HOST closed connection,error=%d\n",errno);
-				aprs->aprs_sock.Close();
-			}
-		}
-		else if (rc == 0)
-		{
-			printf("send_aprs_beacon: recv: APRS shutdown\n");
-			aprs->aprs_sock.Close();
-		}
-		else
+		int rc = aprs->aprs_sock.ReadNoWait((unsigned char *)rcv_buf, sizeof(rcv_buf));
+		if (rc > 0)
 			THRESHOLD_COUNTDOWN = 15;
-
-		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		else if (rc < 0)
+		{
+			printf("APRS host closed the connection, reconnecting in 30 seconds...\n");
+			aprs->aprs_sock.Close();
+			next_open_time = tnow + 30;
+			continue;
+		}
 
 		/* 20 seconds passed already ? */
-		time(&tnow);
 		if ((tnow - last_keepalive_time) > 20)
 		{
 			/* we should be receving keepalive packets ONLY if the connection is alive */
-			if (aprs->aprs_sock.GetFD() >= 0)
-			{
-				if (THRESHOLD_COUNTDOWN > 0)
-					THRESHOLD_COUNTDOWN--;
+			if (THRESHOLD_COUNTDOWN > 0)
+				THRESHOLD_COUNTDOWN--;
 
-				if (THRESHOLD_COUNTDOWN == 0)
-				{
-					printf("APRS host keepalive timeout\n");
-					aprs->aprs_sock.Close();
-				}
+			if (THRESHOLD_COUNTDOWN == 0)
+			{
+				printf("APRS host keepalive timeout\n");
+				aprs->aprs_sock.Close();
 			}
 			/* reset timer */
-			time(&last_keepalive_time);
+			last_keepalive_time = tnow;
 		}
 	}
 	printf("APRS beacon thread exiting...\n");
