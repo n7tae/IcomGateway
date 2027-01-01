@@ -60,19 +60,18 @@ int CQnetGateway::FindIndex(const int i) const
 {
 	if (i<0 || i > 2)
 		return -1;
-	int index = Index[i];
-	if (index < 0)
+	if (Index[i] >= 0)
+		return Index[i];	// the server that knew the destination
+	if (AF_UNSPEC == link_family[i])
+		return -1;	// not linked
+
+	// linked: use the server with the same family as the link, or else the first one there is
+	for (int j=0; j<2; j++)
 	{
-		if (AF_INET == link_family[i])
-		{
-			index = ii[1] ? 1 : 0;
-		}
-		else if (AF_INET6 == link_family[i])
-		{
-			index = 0;
-		}
+		if (ii[j] && af_family[j] == link_family[i])
+			return j;
 	}
-	return index;
+	return ii[0] ? 0 : (ii[1] ? 1 : -1);
 }
 
 bool CQnetGateway::Printable(unsigned char *s)
@@ -1768,18 +1767,7 @@ void CQnetGateway::ProcessIcom(const ssize_t recvlen, SDSVT &dsvt)
 								band_txt[i].sent_key_on_msg = true;
 							}
 							// send the "key off" message, this will end up in the openquad.net Last Heard webpage.
-							int index = Index[i];
-							if (index < 0)
-							{
-								if (AF_INET == link_family[i])
-								{
-									index = ii[1] ? 1 : 0;
-								}
-								else if (AF_INET6 == link_family[i])
-								{
-									index = 0;
-								}
-							}
+							int index = FindIndex(i);
 							if (index >= 0)
 								ii[index]->sendHeardWithTXStats(band_txt[i].mycall, band_txt[i].sfx, band_txt[i].urcall, band_txt[i].rpt1, band_txt[i].rpt2, band_txt[i].flags[0], band_txt[i].flags[1], band_txt[i].flags[2], band_txt[i].num_dv_frames, band_txt[i].num_dv_silent_frames, band_txt[i].num_bit_errors);
 
