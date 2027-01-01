@@ -266,7 +266,7 @@ IrcddbMenu () {
 
 		if   [[ "$key" == l*  ]]; then ircddb_login="${value^^}"
 		elif [[ "$key" == ha* ]]; then
-			if [ -z "$value"]; then
+			if [ -z "$value" ]; then
 				if [ -z "${ircddb1_host+x}" ]; then
 					ircddb0_host=''
 				else
