@@ -440,10 +440,7 @@ int CQnetGateway::get_yrcall_rptr_from_cache(const int i, const std::string &cal
 	case 'U':
 		ii[i]->cache.findUserData(call, rptr, gate, addr);
 		if (rptr.empty())
-		{
-			printf("Could not find last heard repeater for user '%s'\n", call.c_str());
 			return 1;
-		}
 		break;
 	case 'R':
 		rptr.assign(call);
@@ -461,18 +458,14 @@ int CQnetGateway::get_yrcall_rptr_from_cache(const int i, const std::string &cal
 		return 2;
 	}
 
-	if (addr.empty())
-	{
-		printf("Couldn't find IP address for %s\n", ('R' == RoU) ? "repeater" : "user");
-		return 1;
-	}
-	return 0;
+	return addr.empty() ? 1 : 0;
 }
 
 int CQnetGateway::get_yrcall_rptr(const std::string &call, std::string &rptr, std::string &gate, std::string &addr, char RoU)
 // returns 0 if unsuccessful, otherwise returns ii index plus one
 {
-	int rval[2] = { 1, 1 };
+	int rval[2] = { 2, 2 };
+	std::string heard;	// where the user was last heard, if only the address is missing
 	for (int i=0; i<2; i++)
 	{
 		if (ii[i])
@@ -480,33 +473,37 @@ int CQnetGateway::get_yrcall_rptr(const std::string &call, std::string &rptr, st
 			rval[i] = get_yrcall_rptr_from_cache(i, call, rptr, gate, addr, RoU);
 			if (0 == rval[i])
 				return i + 1;
+			if (1 == rval[i] && heard.empty())
+				heard.assign(rptr);
+		}
+	}
+	if (1 != rval[0] && 1 != rval[1])
+		return 0;	// bad data, already logged
+
+	/* at this point, the data is not in cache */
+	bool connected = false;
+	for (int i=0; i<2; i++)
+	{
+		if (ii[i] && (1 == rval[i]) && (ii[i]->getConnectionState() > 5))
+		{
+			connected = true;
+			// we can try a find
+			if (RoU == 'U' && !ii[i]->findUser(call))
+				printf("findUser(%s): Network error\n", call.c_str());
 		}
 	}
 
-	/* at this point, the data is not in cache */
-	for (int i=0; i<2; i++)
-	{
-		if (ii[i] && (1 == rval[i]))
-		{
-			if (ii[i]->getConnectionState() > 5)
-			{
-				// we can try a find
-				if (RoU == 'U')
-				{
-					printf("User [%s] not in local cache, try again\n", call.c_str());
-					/*** YRCALL=KJ4NHFBL ***/
-					if (((call.at(6) == 'A') || (call.at(6) == 'B') || (call.at(6) == 'C')) && (call.at(7) == 'L'))
-						printf("If this was a gateway link request, that is ok\n");
-					if (!ii[i]->findUser(call))
-						printf("findUser(%s): Network error\n", call.c_str());
-				}
-				else if (RoU == 'R')
-				{
-					printf("Repeater [%s] not found\n", call.c_str());
-				}
-			}
-		}
-	}
+	// log the result once, for both servers
+	if (RoU == 'R')
+		printf("Repeater [%s] not found%s\n", call.c_str(), connected ? "" : ", and no server is connected");
+	else if (heard.empty())
+		printf("User [%s] not found, %s\n", call.c_str(), connected ? "asked the servers to look for it, try again" : "and no server is connected");
+	else
+		printf("User [%s] was last heard on [%s], but its gateway has no known address, %s\n", call.c_str(), heard.c_str(), connected ? "try again" : "and no server is connected");
+
+	/*** YRCALL=KJ4NHFBL ***/
+	if (connected && RoU == 'U' && ((call.at(6) == 'A') || (call.at(6) == 'B') || (call.at(6) == 'C')) && (call.at(7) == 'L'))
+		printf("If this was a gateway link request, that is ok\n");
 	return 0;
 }
 
