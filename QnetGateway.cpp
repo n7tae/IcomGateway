@@ -1999,7 +1999,7 @@ void CQnetGateway::Process()
 		// process packets coming from remote G2
 		for (int i=0; i<2; i++)
 		{
-			if (g2_sock[i] < 0)
+			if (g2_sock[i] < 0 || (i && g2_sock[1] == g2_sock[0]))
 				continue;
 			if (IsRunning() && FD_ISSET(g2_sock[i], &fdset))
 			{
@@ -2576,6 +2576,8 @@ bool CQnetGateway::Init(char *cfgfile)
 				return true;
 			}
 		}
+		else if (ii[1])
+			g2_sock[1] = g2_sock[0];	// both servers use the same family, so they share the port
 	}
 	else if (ii[1])
 	{
@@ -2666,7 +2668,7 @@ CQnetGateway::~CQnetGateway()
 
 	for (int i=0; i<2; i++)
 	{
-		if (g2_sock[i] >= 0)
+		if (g2_sock[i] >= 0 && (0 == i || g2_sock[1] != g2_sock[0]))
 		{
 			close(g2_sock[i]);
 			printf("Closed G2_EXTERNAL_PORT %d\n", i);
