@@ -217,6 +217,10 @@ void IRCDDBApp::userLeave(const std::string &nick)
 	if ('-' == name.back())
 	{
 		name.pop_back();
+		// an old connection that ends must not remove a newer one of the same callsign
+		const std::string current(cache->findNameNick(name));
+		if (! current.empty() && current.compare(nick))
+			return;
 		cache->eraseName(name);
 		ToUpper(name);
 		name.resize(7, ' ');
