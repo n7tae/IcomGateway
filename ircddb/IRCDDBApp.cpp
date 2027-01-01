@@ -144,20 +144,21 @@ int IRCDDBApp::getConnectionState()
 
 IRCDDB_RESPONSE_TYPE IRCDDBApp::getReplyMessageType()
 {
-	IRCMessage * m = replyQ.peekFirst();
-	if (m == NULL)
+	IRCMessage *m;
+	while (NULL != (m = replyQ.peekFirst()))
 	{
-		return IDRT_NONE;
+		std::string msgType = m->getCommand();
+
+		if (msgType == std::string("IDRT_PING"))
+		{
+			return IDRT_PING;
+		}
+
+		printf("IRCDDBApp::getMessageType: unknown msg type: %s\n", msgType.c_str());
+
+		// remove it, or it would block the pings behind it
+		delete replyQ.getMessage();
 	}
-
-	std::string msgType = m->getCommand();
-
-	if (msgType == std::string("IDRT_PING"))
-	{
-		return IDRT_PING;
-	}
-
-	printf("IRCDDBApp::getMessageType: unknown msg type: %s\n", msgType.c_str());
 
 	return IDRT_NONE;
 }
@@ -413,7 +414,7 @@ void IRCDDBApp::doNotFound(std::string &msg, std::string &retval)
 			return;  // received nothing but the tableID
 
 		tk = tkz.front();
-		tk.erase(tk.begin());
+		tkz.erase(tkz.begin());
 	}
 
 	if (tableID == 0)
@@ -603,13 +604,8 @@ void IRCDDBApp::msgQuery(IRCMessage *m)
 			{
 				ReplaceChar(callsign, '_', ' ');
 
-				IRCMessage *m2 = new IRCMessage("IDRT_USER");
-				m2->addParam(callsign);
-				m2->addParam("");
-				m2->addParam("");
-				m2->addParam("");
-				m2->addParam("");
-				replyQ.putMessage(m2);
+				if (logIRC)
+					printf("Not found: %s\n", callsign.c_str());
 			}
 		}
 	}
