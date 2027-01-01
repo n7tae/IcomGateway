@@ -594,19 +594,6 @@ bool CQnetLink::ReadConfig(const char *cfgFile)
 		return true;
 	ToUpper(owner);
 	owner.resize(CALL_SIZE, ' ');
-	std::string host;
-	cfg.GetValue("ircddb0_host", estr, host, 0, MAXHOSTNAMELEN);
-	if (host.npos == host.find("v6."))
-	{
-		cfg.GetValue("ircddb1_host", estr, host, 0, MAXHOSTNAMELEN);
-		uses_ipv6 = (host.npos == host.find("v6.")) ? false : true;
-	}
-	else
-	{
-		uses_ipv6 = true;
-	}
-	if (uses_ipv6)
-		printf("IPv6 linking is enabled\n");
 
 	int modules = 0;
 	for (int i=0; i<3; i++)
@@ -707,13 +694,16 @@ bool CQnetLink::ReadConfig(const char *cfgFile)
 /* create our server */
 bool CQnetLink::srv_open()
 {
+	// IPv6 is optional, without it only IPv4 links work
+	uses_ipv6 = ! (XRFSock6.Open(CSockAddress(AF_INET6, rmt_xrf_port, "any")) || DCSSock6.Open(CSockAddress(AF_INET6, rmt_dcs_port, "any")) || REFSock6.Open(CSockAddress(AF_INET6, rmt_ref_port, "any")));
 	if (uses_ipv6)
+		printf("IPv6 linking is enabled\n");
+	else
 	{
-		if (XRFSock6.Open(CSockAddress(AF_INET6, rmt_xrf_port, "any")) || DCSSock6.Open(CSockAddress(AF_INET6, rmt_dcs_port, "any")) || REFSock6.Open(CSockAddress(AF_INET6, rmt_ref_port, "any")))
-		{
-			srv_close();
-			return true;
-		}
+		printf("IPv6 linking is disabled, could not open the IPv6 sockets\n");
+		XRFSock6.Close();
+		DCSSock6.Close();
+		REFSock6.Close();
 	}
 	if (XRFSock4.Open(CSockAddress(AF_INET, rmt_xrf_port, "any")) || DCSSock4.Open(CSockAddress(AF_INET, rmt_dcs_port, "any")) || REFSock4.Open(CSockAddress(AF_INET, rmt_ref_port, "any")))
 	{
@@ -835,6 +825,15 @@ void CQnetLink::g2link(const char from_mod, const char *call, const char to_mod)
 			to_remote_g2[i].in_streamid = 0;
 			to_remote_g2[i].is_connected = false;
 			to_remote_g2[i].out_streamid = 0;
+			to_remote_g2[i].cs[0] = '\0';
+			to_remote_g2[i].to_mod = '\0';
+			return;
+		}
+
+		if (AF_INET6 == to_remote_g2[i].addr.GetFamily() && ! uses_ipv6)
+		{
+			printf("ERROR: can't link mod %c to %s %c, it has the IPv6 address %s and IPv6 linking is disabled\n", from_mod, call, to_mod, to_remote_g2[i].addr.GetAddress());
+			to_remote_g2[i].addr.Clear();
 			to_remote_g2[i].cs[0] = '\0';
 			to_remote_g2[i].to_mod = '\0';
 			return;
