@@ -54,7 +54,7 @@
 #define CFG_DIR "/usr/local/etc"
 #endif
 
-const std::string GW_VERSION("60707");
+const std::string GW_VERSION("IcomGateway-70101");
 
 int CQnetGateway::FindIndex(const int i) const
 {
